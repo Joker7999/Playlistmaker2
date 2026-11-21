@@ -1,9 +1,6 @@
 package com.example.playlistmaker2.presentation
 
-import android.media.MediaPlayer
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -19,64 +16,66 @@ import com.example.playlistmaker2.Constants
 import com.example.playlistmaker2.R
 import com.example.playlistmaker2.presentation.util.getParcelableExtraCompat
 import com.google.android.material.appbar.MaterialToolbar
-import java.text.SimpleDateFormat
 import java.util.Locale
 import com.example.playlistmaker2.domain.models.Track
+import com.example.playlistmaker2.creator.Creator
+import com.example.playlistmaker2.domain.api.PlayerInteractor
+import com.example.playlistmaker2.domain.models.PlayerState
 
-class AudioPlayerActivity : AppCompatActivity() {
-    companion object {
-        private const val STATE_DEFAULT = 0
-        private const val STATE_PREPARED = 1
-        private const val STATE_PLAYING = 2
-        private const val STATE_PAUSED = 3
-        private const val UPDATE_INTERVAL = 300L
+companion object {
+    // Здесь только статические константы, если нужны. playerInteractor сюда НЕ клади.
+}
 
-        private const val TAG = "AudioPlayer"
-    }
-    private val handler = Handler(Looper.getMainLooper())
-    private  val audioRunnable = Runnable {
-        updateCurrentTime()
-    }
+// Внедряем зависимость как поле класса (не статическое!)
+private val playerInteractor: PlayerInteractor = Creator.providePlayerInteractor()
 
-    private var playerState = STATE_DEFAULT
-    private var mediaPlayer : MediaPlayer? = null
+private var _track: Track? = null
+private val track: Track
+    get() = requireNotNull(_track)
 
-    private var _track: Track? = null
-    private val track: Track
-        get() = requireNotNull(_track)
+private var isPlaying = false
+private var isFavorite = false
 
-    private var isPlaying = false
-    private var isFavorite = false
+// ... все lateinit поля для View ...
+private lateinit var btnPlay: ImageButton
+private lateinit var tvProgressTime: TextView
+// ...
 
-    //VIEWS
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    setContentView(R.layout.activity_audio_player)
 
-    private lateinit var tbAudioPlayer: MaterialToolbar
-    private lateinit var ivCover: ImageView
-    private lateinit var tvTrackName: TextView
-    private lateinit var tvArtistName: TextView
+    _track = intent.getParcelableExtraCompat(Constants.TRACK_EXTRA)
+        ?: throw IllegalArgumentException(Constants.ERROR_TRACK_MISSING)
 
-    //Заголовки
-    private lateinit var tvDurationLeft: TextView
-    private lateinit var tvAlbumLeft: TextView
-    private lateinit var tvYearLeft: TextView
-    private lateinit var tvGenreLeft: TextView
-    private lateinit var tvCountryLeft: TextView
+    initViews()
+    bindData()
+    setupListeners()
 
-    //Значения
-    private lateinit var tvDurationRight: TextView
-    private lateinit var tvAlbumRight: TextView
-    private lateinit var tvYearRight: TextView
-    private lateinit var tvGenreRight: TextView
-    private lateinit var tvCountryRight: TextView
-    //Кнопки
-    private lateinit var btnAddToPlaylist: ImageButton
-    private lateinit var btnPlay: ImageButton
-    private lateinit var btnFavorite: ImageButton
+    // ВАЖНО: Вызываем логику подготовки плеера здесь, когда View уже созданы
+    preparePlayer()
+}
 
-    private lateinit var tvProgressTime: TextView
+private fun preparePlayer() {
+    playerInteractor.prepare(
+        track,
+        object : PlayerInteractor.PlayerConsumer {
+            override fun onStateChanged(state: PlayerState) {
+                btnPlay.isEnabled = state != PlayerState.DEFAULT
+                updatePlayButton(state)
+            }
 
+            override fun onProgress(positionMillis: Int) {
+                tvProgressTime.text = formatTime(positionMillis)
+            }
 
-
+            override fun onError(message: String?) {
+                Log.e(TAG, message ?: "Player error")
+                btnPlay.isEnabled = false
+            }
+        }
+    )
+}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -94,17 +93,18 @@ class AudioPlayerActivity : AppCompatActivity() {
         preparePlayer()
 
     }
-    override fun onPause() {
-        super.onPause()
-        if (playerState == STATE_PLAYING) {
-            pausePlayer()
-        }
-    }
-    override fun onDestroy() {
-        releasePlayer()
-        super.onDestroy()
+                override fun onPause() {
+                    super.onPause()
+                    playerInteractor.pause()
+                }
 
-    }
+
+        override fun onDestroy() {
+            playerInteractor.release()
+            super.onDestroy()
+        }
+
+
     private fun setupWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(
             findViewById(R.id.root)
@@ -130,31 +130,14 @@ class AudioPlayerActivity : AppCompatActivity() {
         }
         releasePlayer()
 
-        val player = MediaPlayer()
-        mediaPlayer = player
+
 
         try {
 
             player.setOnPreparedListener {
                 btnPlay.isEnabled = true
-                playerState = STATE_PREPARED
-                updatePlayButton()
-            }
 
-            player.setOnCompletionListener {
-                playerState = STATE_PREPARED
                 updatePlayButton()
-                handler.removeCallbacks(audioRunnable)
-                tvProgressTime.text = getString(R.string.progress_time_format)
-            }
-
-            player.setOnErrorListener { _, what, extra ->
-                Log.e(TAG, "MediaPlayer error: what=$what, extra=$extra")
-                btnPlay.isEnabled = false
-                playerState = STATE_DEFAULT
-                updatePlayButton()
-                handler.removeCallbacks(audioRunnable)
-                true
             }
 
             player.setDataSource(previewUrl)
@@ -167,34 +150,31 @@ class AudioPlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateCurrentTime() {
-        if (playerState == STATE_PLAYING) {
-            val player = mediaPlayer ?: return
 
-            val currentPosition = player.currentPosition
-            tvProgressTime.text = formatTime(currentPosition)
 
-            handler.postDelayed(audioRunnable, UPDATE_INTERVAL)
+
+
+
         }
     }
-    private fun formatTime(millis: Int): String {
-        return SimpleDateFormat("mm:ss", Locale.getDefault()).format(millis)
+                private fun formatTime(millis: Int): String {
+                    val totalSeconds = millis / 1000
+                    val minutes = totalSeconds / 60
+                    val seconds = totalSeconds % 60
+                    return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+                }
     }
 
 
     private fun startPlayer() {
-        val player = mediaPlayer ?: return
+
         if (!player.isPlaying) {
 
             player.start()
         }
-        playerState = STATE_PLAYING
-        updatePlayButton()
-        handler.post(audioRunnable)
-    }
 
-    private fun pausePlayer() {
-        val player = mediaPlayer ?: return
+
+  
 
         if (player.isPlaying) {
             player.pause()
@@ -205,17 +185,7 @@ class AudioPlayerActivity : AppCompatActivity() {
     }
     private fun playbackControl() {
         when(playerState) {
-            STATE_PREPARED, STATE_PAUSED -> {
-                startPlayer()
-            }
-            STATE_PLAYING -> {
-                pausePlayer()
-            }
-            STATE_DEFAULT -> {
-                Log.d(TAG, "Player isn't ready")
-            }
 
-        }
     }
     private fun updatePlayButton() {
         when (playerState) {

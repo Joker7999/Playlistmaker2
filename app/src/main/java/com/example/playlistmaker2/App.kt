@@ -1,6 +1,8 @@
 package com.example.playlistmaker2
 
-import android.app.Application import androidx.appcompat.app.AppCompatDelegate import com.example.playlistmaker2.creator.Creator
+import android.app.Application
+import androidx.appcompat.app.AppCompatDelegate
+import com.example.playlistmaker2.creator.Creator
 
 class App : Application() {
     override fun onCreate() {

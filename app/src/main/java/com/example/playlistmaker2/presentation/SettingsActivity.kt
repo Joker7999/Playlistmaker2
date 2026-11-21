@@ -33,7 +33,10 @@ class SettingsActivity : AppCompatActivity() {
         val agreementItem = findViewById<MaterialTextView>(R.id.tv_agreement)
 
         val themeSwitcher = findViewById<SwitchMaterial>(R.id.theme_switch)
-        themeSwitcher.isChecked = settingsInteractor.getDarkTheme() themeSwitcher.setOnCheckedChangeListener { _, isChecked -> settingsInteractor.setDarkTheme(isChecked) (application as App).applyTheme(isChecked) }
+        themeSwitcher.isChecked = settingsInteractor.getDarkTheme()
+        themeSwitcher.setOnCheckedChangeListener { _, isChecked ->
+            settingsInteractor.setDarkTheme(isChecked)
+            (application as App).applyTheme(isChecked) }
         backButton.setNavigationOnClickListener {
             finish()
         }

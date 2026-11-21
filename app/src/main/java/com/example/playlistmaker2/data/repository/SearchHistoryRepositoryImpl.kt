@@ -3,6 +3,9 @@ package com.example.playlistmaker2.data.repository
 import android.content.Context
 import androidx.core.content.edit
 import com.example.playlistmaker2.Constants
+import com.example.playlistmaker2.data.dto.SearchHistoryDto
+import com.example.playlistmaker2.data.dto.toDomain
+import com.example.playlistmaker2.data.dto.toHistoryDto
 import com.example.playlistmaker2.domain.api.SearchHistoryRepository
 import com.example.playlistmaker2.domain.models.Track
 import com.google.gson.Gson
@@ -21,7 +24,9 @@ class SearchHistoryRepositoryImpl(context: Context) : SearchHistoryRepository {
             ?: return emptyList()
 
         return try {
-            gson.fromJson<List<Track>>(json, HISTORY_TYPE).orEmpty()
+            gson.fromJson<List<SearchHistoryDto>>(json, HISTORY_TYPE)
+                .orEmpty()
+                .map { it.toDomain() }
         } catch (_: JsonParseException) {
             clearHistory()
             emptyList()
@@ -29,8 +34,9 @@ class SearchHistoryRepositoryImpl(context: Context) : SearchHistoryRepository {
     }
 
     override fun saveHistory(history: List<Track>) {
+        val historyDto = history.map { it.toHistoryDto() }
         sharedPreferences.edit {
-            putString(Constants.HISTORY_KEY, gson.toJson(history))
+            putString(Constants.HISTORY_KEY, gson.toJson(historyDto))
         }
     }
 
@@ -41,6 +47,8 @@ class SearchHistoryRepositoryImpl(context: Context) : SearchHistoryRepository {
     }
 
     private companion object {
-        val HISTORY_TYPE = object : TypeToken<List<Track>>() {}.type
+        @Suppress("UNCHECKED_CAST")
+        val HISTORY_TYPE: java.lang.reflect.Type =
+            object : TypeToken<List<SearchHistoryDto>>() {}.type
     }
 }
