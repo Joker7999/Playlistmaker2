@@ -14,68 +14,49 @@ import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.example.playlistmaker2.Constants
 import com.example.playlistmaker2.R
-import com.example.playlistmaker2.presentation.util.getParcelableExtraCompat
-import com.google.android.material.appbar.MaterialToolbar
-import java.util.Locale
-import com.example.playlistmaker2.domain.models.Track
 import com.example.playlistmaker2.creator.Creator
 import com.example.playlistmaker2.domain.api.PlayerInteractor
 import com.example.playlistmaker2.domain.models.PlayerState
+import com.example.playlistmaker2.domain.models.Track
+import com.example.playlistmaker2.presentation.util.getParcelableExtraCompat
+import com.google.android.material.appbar.MaterialToolbar
+import java.util.Locale
 
-companion object {
-    // Здесь только статические константы, если нужны. playerInteractor сюда НЕ клади.
-}
+class AudioPlayerActivity : AppCompatActivity() {
 
-// Внедряем зависимость как поле класса (не статическое!)
-private val playerInteractor: PlayerInteractor = Creator.providePlayerInteractor()
+    companion object {
+        private const val TAG = "AudioPlayer"
+    }
 
-private var _track: Track? = null
-private val track: Track
-    get() = requireNotNull(_track)
+    private val playerInteractor = Creator.providePlayerInteractor()
 
-private var isPlaying = false
-private var isFavorite = false
+    private var _track: Track? = null
+    private val track: Track
+        get() = requireNotNull(_track)
 
-// ... все lateinit поля для View ...
-private lateinit var btnPlay: ImageButton
-private lateinit var tvProgressTime: TextView
-// ...
+    private lateinit var tbAudioPlayer: MaterialToolbar
+    private lateinit var ivCover: ImageView
+    private lateinit var tvTrackName: TextView
+    private lateinit var tvArtistName: TextView
 
-override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState)
-    setContentView(R.layout.activity_audio_player)
+    private lateinit var tvDurationLeft: TextView
+    private lateinit var tvAlbumLeft: TextView
+    private lateinit var tvYearLeft: TextView
+    private lateinit var tvGenreLeft: TextView
+    private lateinit var tvCountryLeft: TextView
 
-    _track = intent.getParcelableExtraCompat(Constants.TRACK_EXTRA)
-        ?: throw IllegalArgumentException(Constants.ERROR_TRACK_MISSING)
+    private lateinit var tvDurationRight: TextView
+    private lateinit var tvAlbumRight: TextView
+    private lateinit var tvYearRight: TextView
+    private lateinit var tvGenreRight: TextView
+    private lateinit var tvCountryRight: TextView
 
-    initViews()
-    bindData()
-    setupListeners()
+    private lateinit var btnAddToPlaylist: ImageButton
+    private lateinit var btnPlay: ImageButton
+    private lateinit var btnFavorite: ImageButton
 
-    // ВАЖНО: Вызываем логику подготовки плеера здесь, когда View уже созданы
-    preparePlayer()
-}
+    private lateinit var tvProgressTime: TextView
 
-private fun preparePlayer() {
-    playerInteractor.prepare(
-        track,
-        object : PlayerInteractor.PlayerConsumer {
-            override fun onStateChanged(state: PlayerState) {
-                btnPlay.isEnabled = state != PlayerState.DEFAULT
-                updatePlayButton(state)
-            }
-
-            override fun onProgress(positionMillis: Int) {
-                tvProgressTime.text = formatTime(positionMillis)
-            }
-
-            override fun onError(message: String?) {
-                Log.e(TAG, message ?: "Player error")
-                btnPlay.isEnabled = false
-            }
-        }
-    )
-}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -86,24 +67,21 @@ private fun preparePlayer() {
         _track = intent.getParcelableExtraCompat(Constants.TRACK_EXTRA)
             ?: throw IllegalArgumentException(Constants.ERROR_TRACK_MISSING)
 
-
         initViews()
         bindData()
         setupListeners()
         preparePlayer()
-
     }
-                override fun onPause() {
-                    super.onPause()
-                    playerInteractor.pause()
-                }
 
+    override fun onPause() {
+        super.onPause()
+        playerInteractor.pause()
+    }
 
-        override fun onDestroy() {
-            playerInteractor.release()
-            super.onDestroy()
-        }
-
+    override fun onDestroy() {
+        playerInteractor.release()
+        super.onDestroy()
+    }
 
     private fun setupWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(
@@ -120,101 +98,45 @@ private fun preparePlayer() {
             insets
         }
     }
+
     private fun preparePlayer() {
-        val previewUrl = track.previewUrl
-
-        if(previewUrl.isNullOrEmpty()) {
-            Log.d(TAG, "Track doesn't contain previewUrl")
-            btnPlay.isEnabled = false
-            return
-        }
-        releasePlayer()
-
-
-
-        try {
-
-            player.setOnPreparedListener {
-                btnPlay.isEnabled = true
-
-                updatePlayButton()
-            }
-
-            player.setDataSource(previewUrl)
-            player.prepareAsync()
-
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to prepare MediaPlayer", e)
-
-            releasePlayer()
-        }
-    }
-
-
-
-
-
-
-        }
-    }
-                private fun formatTime(millis: Int): String {
-                    val totalSeconds = millis / 1000
-                    val minutes = totalSeconds / 60
-                    val seconds = totalSeconds % 60
-                    return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+        playerInteractor.prepare(
+            track,
+            object : PlayerInteractor.PlayerConsumer {
+                override fun onStateChanged(state: PlayerState) {
+                    btnPlay.isEnabled = state != PlayerState.DEFAULT
+                    updatePlayButton(state)
                 }
+
+                override fun onProgress(positionMillis: Int) {
+                    tvProgressTime.text = formatTime(positionMillis)
+                }
+
+                override fun onError(message: String?) {
+                    Log.e(TAG, message ?: "Player error")
+                    btnPlay.isEnabled = false
+                }
+            }
+        )
     }
 
-
-    private fun startPlayer() {
-
-        if (!player.isPlaying) {
-
-            player.start()
-        }
-
-
-  
-
-        if (player.isPlaying) {
-            player.pause()
-        }
-        playerState = STATE_PAUSED
-        updatePlayButton()
-        handler.removeCallbacks(audioRunnable)
+    private fun formatTime(millis: Int): String {
+        val totalSeconds = millis / 1000
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
     }
+
     private fun playbackControl() {
-        when(playerState) {
-
+        playerInteractor.playPause()
     }
-    private fun updatePlayButton() {
-        when (playerState) {
-            STATE_PLAYING -> {
-                btnPlay.setImageResource(R.drawable.ic_pause_100)
-            }
-            STATE_PREPARED, STATE_PAUSED, STATE_DEFAULT -> {
-                btnPlay.setImageResource(R.drawable.ic_play_100)
-            }
-        }
-    }
-    private fun releasePlayer() {
-        handler.removeCallbacks(audioRunnable)
-        val player = mediaPlayer
-        if (player != null) {
-            try {
-                if (player.isPlaying) {
-                    player.stop()
-                }
-                player.release()
-            } catch (e: Exception) {
-                Log.e(TAG, "Error releasing MediaPlayer", e)
-            }
-            mediaPlayer = null
-        }
 
-        playerState = STATE_DEFAULT
-        btnPlay.isEnabled = false
-        btnPlay.setImageResource(R.drawable.ic_play_100)
+    private fun updatePlayButton(state: PlayerState) {
+        if (state == PlayerState.PLAYING) {
+            btnPlay.setImageResource(R.drawable.ic_pause_100)
+        } else {
+            btnPlay.setImageResource(R.drawable.ic_play_100)
+        }
     }
 
     private fun initViews() {
@@ -240,11 +162,9 @@ private fun preparePlayer() {
         btnFavorite = findViewById(R.id.btnFavorite)
         tvProgressTime = findViewById(R.id.tvProgressTime)
         btnPlay.isEnabled = false
-
     }
 
     private fun bindData() {
-
         val album = track.collectionName
         val year = track.releaseDate?.take(4)
 
@@ -258,7 +178,6 @@ private fun preparePlayer() {
         }
         tvTrackName.text = trackNameWithAlbum
         tvArtistName.text = track.artistName
-
 
         tvDurationRight.text = track.trackTime
 
@@ -290,12 +209,11 @@ private fun preparePlayer() {
             tvCountryRight.isVisible = false
         }
 
-
         tvProgressTime.text = getString(R.string.progress_time_format)
         loadCover()
     }
-    private fun loadCover() {
 
+    private fun loadCover() {
         val cornerRadius = resources.getDimensionPixelSize(R.dimen.spacing_s)
         Glide.with(this)
             .load(track.getCoverArtwork())
@@ -312,17 +230,12 @@ private fun preparePlayer() {
         }
         btnPlay.setOnClickListener {
             playbackControl()
-
         }
         btnFavorite.setOnClickListener {
-            Log.d("AudioPlayer", "Favorite clicked")
-
+            Log.d(TAG, "Favorite clicked")
         }
-
         btnAddToPlaylist.setOnClickListener {
-            Log.d("AudioPlayer", "Add to playlist clicked")
-
+            Log.d(TAG, "Add to playlist clicked")
         }
-
     }
 }
